@@ -33,6 +33,7 @@ local function unlock_checkpoint_for_player(player_id, area_id, object_id, unloc
         texture_path = "/server/assets/ezlibs-assets/ezcheckpoints/" .. unlocking_asset_name .. ".png",
         animation_path = "/server/assets/ezlibs-assets/ezcheckpoints/" .. unlocking_asset_name .. ".animation",
         animation = "UNLOCKING",
+        direction = "Down",
         warp_in = false,
         area_id = area_id
       }
