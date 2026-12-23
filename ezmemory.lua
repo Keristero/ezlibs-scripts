@@ -119,6 +119,27 @@ local function ezmemory_load_file(file_path)
     end)
 end
 
+-- How many files to read at the same time. Each read takes a few server ticks however small
+-- the file is, so reading them one by one took minutes with a thousand players.
+local FILES_PER_BATCH = 64
+
+-- Loads path_prefix .. key for every key, and calls on_loaded(key, data) for each, in order.
+local function ezmemory_load_files(path_prefix, keys, on_loaded)
+    return async(function()
+        for first = 1, #keys, FILES_PER_BATCH do
+            local last = math.min(first + FILES_PER_BATCH - 1, #keys)
+            local loading = {}
+            for i = first, last do
+                loading[#loading + 1] = ezmemory_load_file(path_prefix .. keys[i])
+            end
+            local loaded = Async.await_all(loading)
+            for i = first, last do
+                on_loaded(keys[i], loaded[i - first + 1])
+            end
+        end
+    end)
+end
+
 local function ezmemory_save_file(file_path, value)
     return async(function()
         local main_file, backup_file = get_file_paths(file_path)
@@ -226,24 +247,25 @@ local function load_all_memory()
         memory_loaded_flags.items = true
 
         player_list = await(ezmemory_load_file(players_path))
-        for safe_secret, name in pairs(player_list) do
-            local mem = await(ezmemory_load_file(player_path_prefix .. safe_secret))
+        local safe_secrets = {}
+        for safe_secret in pairs(player_list) do
+            safe_secrets[#safe_secrets + 1] = safe_secret
+        end
+        await(ezmemory_load_files(player_path_prefix, safe_secrets, function(safe_secret, mem)
             normalize_player_memory(mem)
             player_memory[safe_secret] = mem
-            printd('loaded memory for ' .. name)
-        end
+            printd('loaded memory for ' .. player_list[safe_secret])
+        end))
         memory_loaded_flags.player_memory = true
 
-        local net_areas = Net.list_areas()
-        for i, area_id in ipairs(net_areas) do
-            local mem = await(ezmemory_load_file(area_path_prefix .. area_id))
+        await(ezmemory_load_files(area_path_prefix, Net.list_areas(), function(area_id, mem)
             if mem.hidden_objects then
                 area_memory[area_id] = mem
             else
                 initialize_area_memory_file(area_id)
             end
             printd('loaded area memory for ' .. area_id)
-        end
+        end))
         memory_loaded_flags.area_memory = true
     end)
 end
